@@ -45,6 +45,7 @@ class PublicCache
     /** GET paths that never need a session, even for logged-in users (images, JSON, template data). */
     public const ALWAYS_STATELESS_PATHS = [
         'api/image/*', 'templates/svg/*', 'templates/data/*', 'collection/api', 'collection/api/*',
+        'sportvatars/json/*', 'sportbits/json/*', 'evm/collections/*',
     ];
 
     /** Public pages: anonymous GETs get the shared-cache header. */
@@ -59,6 +60,7 @@ class PublicCache
         'transactions', 'transactions/*',
         'privacy', 'privacy-it', 'hall-of-fame', 'mosaic',
         'api/image/*', 'templates/svg/*', 'templates/data/*', 'collection/api', 'collection/api/*',
+        'sportbits/json/*', 'evm/collections/*',
     ];
 
     /** Read-only search endpoints called with POST from public pages (no CSRF, no session). */

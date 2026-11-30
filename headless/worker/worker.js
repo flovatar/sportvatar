@@ -36,6 +36,7 @@ const PROXY = [
   /^\/api\//, /^\/login(\/|$)/, /^\/logout\/?$/, /^\/csrf-token\/?$/,
   /^\/search\/?$/, /^\/(locker-room|leaderboard|transactions|builder)\/search\/?$/,
   /^\/templates\//, /^\/storage\//,
+  /^\/(sportvatars|sportbits)\/json\/\d+$/, /^\/evm\/collections\/[a-z]+\.json$/, // EVM-A tokenURI / contractURI JSON
   /^\/sportvatars\/\d+\/0x[a-f0-9]{16}\/.+/,                  // downloads (svg/png), twitter
   /^\/components\//,                                             // Sportbit item pages: server-rendered (100k+ on mainnet)
   /^\/((it|es)\/)?pack(\/|$)/,                                   // paid packs + free-pack claims (session)
@@ -48,7 +49,8 @@ const PROXY = [
 // Anonymous, user-agnostic GETs that may be cached at the edge (honours the origin's Cache-Control).
 // (Laravel answers them with public, s-maxage=60 when anonymous and private, no-store otherwise; see App\Support\PublicCache.)
 const EDGE_CACHEABLE = [
-  /^\/api\/v2\/(?!auth\/)/, /^\/api\/image\//, /^\/templates\//, /^\/components\/\d+\/0x[a-f0-9]{16}\/?$/, /^\/collection\/api(\/|$)/,
+  /^\/api\/v2\/(?!auth\/)/, /^\/api\/image\//, /^\/templates\//,
+  /^\/(sportvatars|sportbits)\/json\/\d+$/, /^\/evm\/collections\/[a-z]+\.json$/, /^\/components\/\d+\/0x[a-f0-9]{16}\/?$/, /^\/collection\/api(\/|$)/,
   /^\/((it|es)\/)?meme-maker\/?$/, /^\/leaderboard\/?$/, /^\/mosaic\/?$/,
 ];
 

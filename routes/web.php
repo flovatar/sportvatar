@@ -156,6 +156,12 @@ Route::view('hall-of-fame', 'hall-of-fame')->name('hall-of-fame');
 Route::view('mosaic', 'mosaic')->name('mosaic');
 
 
+// EVM-A (Flow EVM): ERC-721 tokenURI JSON behind the Cadence EVMBridgedMetadata views + collection contractURI.
+// Registered before sportvatars/{id}/{address} so 'json' never reaches the item routes.
+Route::get('sportvatars/json/{sportvatarId}', [\App\Http\Controllers\JsonController::class, 'sportvatar'])->whereNumber('sportvatarId');
+Route::get('sportbits/json/{sportbitId}', [\App\Http\Controllers\JsonController::class, 'sportbit'])->whereNumber('sportbitId');
+Route::get('evm/collections/{slug}.json', [\App\Http\Controllers\JsonController::class, 'evmCollection'])->where('slug', '[a-z]+');
+
 Route::get('sportvatars/{sportvatarId}', [RedirectController::class, 'sportvatar']);
 Route::get('components/{componentId}',  [RedirectController::class, 'component']);
 
