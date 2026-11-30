@@ -1,5 +1,7 @@
 import "FungibleToken"
 import "ViewResolver"
+import "EVM"
+import "CrossVMMetadataViews"
 import "NonFungibleToken"
 import "FlowToken"
 import "SportvatarTemplate"
@@ -580,16 +582,18 @@ contract Sportvatar: NonFungibleToken{
 		
 		access(all)
 		view fun getViews(): [Type]{ 
-			return [
-                Type<MetadataViews.NFTCollectionData>(),
-                Type<MetadataViews.NFTCollectionDisplay>(),
-                Type<MetadataViews.Display>(),
-                Type<MetadataViews.Royalties>(),
-                Type<MetadataViews.Edition>(),
-                Type<MetadataViews.ExternalURL>(),
-                Type<MetadataViews.Serial>(),
-                Type<MetadataViews.Traits>()
+			let views: [Type] = [
+				Type<MetadataViews.NFTCollectionData>(),
+				Type<MetadataViews.NFTCollectionDisplay>(),
+				Type<MetadataViews.Display>(),
+				Type<MetadataViews.Royalties>(),
+				Type<MetadataViews.Editions>(),
+				Type<MetadataViews.ExternalURL>(),
+				Type<MetadataViews.Serial>(),
+				Type<MetadataViews.Traits>(),
+				Type<MetadataViews.EVMBridgedMetadata>()
 			]
+			return Sportvatar.hasEVMPointer() ? views.concat([Type<CrossVMMetadataViews.EVMPointer>()]) : views
 		}
 		
 		access(all)
@@ -647,6 +651,15 @@ contract Sportvatar: NonFungibleToken{
 					traits.append(MetadataViews.Trait(name: "restricted", value: true, displayType: "Boolean", rarity: nil))
 				}
 				return MetadataViews.Traits(traits)
+			}
+			if type == Type<MetadataViews.EVMBridgedMetadata>(){ 
+				let contractLevel = Sportvatar.resolveContractView(resourceType: nil, viewType: Type<MetadataViews.EVMBridgedMetadata>()) as! MetadataViews.EVMBridgedMetadata?
+					?? panic("Could not resolve contract-level EVMBridgedMetadata")
+				// tokenURI = live ERC-721 JSON (name, description, image, attributes) served by the project API (EVM-A 2026-11)
+				return MetadataViews.EVMBridgedMetadata(name: contractLevel.name, symbol: contractLevel.symbol, uri: MetadataViews.URI(baseURI: Sportvatar.getEVMHost().concat("/sportvatars/json/"), value: self.id.toString()))
+			}
+			if type == Type<CrossVMMetadataViews.EVMPointer>(){ 
+				return Sportvatar.getEVMPointer()
 			}
 			if type == Type<MetadataViews.NFTCollectionData>(){ 
 				return MetadataViews.NFTCollectionData(storagePath: Sportvatar.CollectionStoragePath, publicPath: Sportvatar.CollectionPublicPath, publicCollection: Type<&Sportvatar.Collection>(), publicLinkedType: Type<&Sportvatar.Collection>(), createEmptyCollectionFunction: fun (): @{NonFungibleToken.Collection}{ 
@@ -804,12 +817,53 @@ contract Sportvatar: NonFungibleToken{
 
 	access(all)
 	view fun getContractViews(resourceType: Type?): [Type] {
-		return [
+		let views: [Type] = [
 			Type<MetadataViews.NFTCollectionData>(),
 			Type<MetadataViews.NFTCollectionDisplay>(),
 			Type<MetadataViews.EVMBridgedMetadata>()
 		]
+		return Sportvatar.hasEVMPointer() ? views.concat([Type<CrossVMMetadataViews.EVMPointer>()]) : views
 	}
+	// ---- EVM-A (2026-11): cross-VM / Flow EVM metadata helpers. Functions only, no new state. ----
+
+	/// Web host serving the ERC-721 metadata JSON for this network (identical code on testnet and mainnet).
+	access(all)
+	view fun getEVMHost(): String {
+		return self.account.address == 0xca5c31c0c03e11be ? "https://sportvatar.com" : "https://testnet.sportvatar.com"
+	}
+
+	/// Account-wide cross-VM config written by an admin tx: {NFT type identifier: project ERC-721 address}.
+	access(all)
+	view fun getCrossVMConfigPath(): StoragePath {
+		return /storage/sportvatarCrossVMConfig
+	}
+
+	/// True once the account stored a project ERC-721 address for this NFT type (usable in view functions).
+	access(all)
+	view fun hasEVMPointer(): Bool {
+		if let cfg = self.account.storage.borrow<&{String: EVM.EVMAddress}>(from: /storage/sportvatarCrossVMConfig) {
+			return cfg[Type<@Sportvatar.NFT>().identifier] != nil
+		}
+		return false
+	}
+
+	/// FLIP-318 EVMPointer to the project-owned ERC-721 (Cadence-native). nil until the account stored one for
+	/// this NFT type, so the permissionless bridge path keeps working unchanged until then.
+	access(all)
+	fun getEVMPointer(): CrossVMMetadataViews.EVMPointer? {
+		if let cfg = self.account.storage.copy<{String: EVM.EVMAddress}>(from: /storage/sportvatarCrossVMConfig) {
+			if let evmAddress = cfg[Type<@Sportvatar.NFT>().identifier] {
+				return CrossVMMetadataViews.EVMPointer(
+					cadenceType: Type<@Sportvatar.NFT>(),
+					cadenceContractAddress: self.account.address,
+					evmContractAddress: evmAddress,
+					nativeVM: CrossVMMetadataViews.VM.Cadence
+				)
+			}
+		}
+		return nil
+	}
+
 
 
 	access(all) fun resolveContractView(resourceType: Type?, viewType: Type): AnyStruct? {
@@ -851,6 +905,8 @@ contract Sportvatar: NonFungibleToken{
 						"tiktok": MetadataViews.ExternalURL("https://www.tiktok.com/@sportvatar")
 					}
 				)
+			case Type<CrossVMMetadataViews.EVMPointer>():
+				return Sportvatar.getEVMPointer()
 			case Type<MetadataViews.EVMBridgedMetadata>():
 				// Implementing this view gives the project control over how the bridged NFT is represented as an ERC721
 				// when bridged to EVM on Flow via the public infrastructure bridge.
@@ -861,8 +917,8 @@ contract Sportvatar: NonFungibleToken{
 					name: "Sportvatar",
 					symbol: "SPTV",
 					uri: MetadataViews.URI(
-						baseURI: nil, // setting baseURI as nil sets the given value as the uri field value
-						value: "https://sportvatar.com"
+						baseURI: nil, // contractURI JSON (EVM-A 2026-11)
+						value: Sportvatar.getEVMHost().concat("/evm/collections/sportvatars.json")
 					)
 				)
 		}
